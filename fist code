@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Epické DnD (vylepšené)</title>
+  <style>
+    :root{--bg:#071026;--card:#081226;--muted:#9fb0c8;--accent:#62d6ff;--danger:#ff8b8b}
+    html,body{height:100%;margin:0;font-family:Inter, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;color:#e6eef8;background:linear-gradient(180deg,#031026, #071026 60%);}
+    .app{max-width:1100px;margin:18px auto;padding:18px;display:grid;grid-template-columns:360px 1fr;gap:16px}
+    .card{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border-radius:12px;padding:12px;box-shadow:0 8px 30px rgba(2,6,23,0.7);}
+    h2{margin:4px 0;font-size:18px}
+    .stat-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+    .stat{background:rgba(255,255,255,0.02);padding:8px;border-radius:8px;text-align:center}
+    #mapCanvas{background:linear-gradient(180deg,#083042,#05202b);width:100%;height:520px;border-radius:8px;display:block}
+    .controls{display:flex;gap:8px;flex-wrap:wrap}
+    button{background:transparent;border:1px solid rgba(255,255,255,0.06);padding:8px 10px;border-radius:8px;color:inherit;cursor:pointer}
+    .log{height:180px;overflow:auto;background:rgba(0,0,0,0.2);padding:8px;border-radius:8px}
+    .inventory{display:flex;flex-wrap:wrap;gap:6px}
+    .item{background:rgba(255,255,255,0.02);padding:6px 8px;border-radius:6px;border:1px solid rgba(255,255,255,0.03);font-size:13px}
+    .top-row{display:flex;gap:8px;align-items:center;justify-content:space-between}
+    .right-panel{display:grid;grid-template-rows:auto 1fr;gap:12px}
+    .hpbar{height:12px;background:rgba(255,255,255,0.06);border-radius:6px;overflow:hidden}
+    .hpfill{height:100%;background:linear-gradient(90deg,#7ef3a6,#3bd1ff);width:50%}
+    .enemy-card{display:flex;align-items:center;gap:8px}
+    .muted{color:var(--muted);font-size:13px}
+    .big{font-size:16px}
+    .center{display:flex;align-items:center;justify-content:center}
+    .actions{display:flex;gap:8px}
+    .footer{font-size:12px;color:var(--muted);text-align:center;margin-top:10px}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="card">
+      <div class="top-row">
+        <div>
+          <h2>Hrdina — <span id="charName">Hrdina</span></h2>
+          <div class="muted">Třída: <span id="charClass">Bojovník</span> • Úroveň: <span id="charLevel">1</span> • XP: <span id="charXp">0</span>/ <span id="xpCap">50</span></div>
+        </div>
+        <div class="center">
+          <button id="quickSave">💾 Uložit</button>
+          <button id="quickLoad">📂 Načíst</button>
+        </div>
+      </div>
+
+      <div style="margin-top:8px">
+        <div class="hpbar"><div id="hpfill" class="hpfill"></div></div>
+        <div class="muted" style="margin-top:6px">HP: <span id="hpText">20</span> / <span id="maxHpText">20</span> • AC: <span id="acText">14</span></div>
+      </div>
+
+      <div style="margin-top:8px" class="stat-grid">
+        <div class="stat">STR<br><strong id="statStr">16</strong></div>
+        <div class="stat">DEX<br><strong id="statDex">12</strong></div>
+        <div class="stat">CON<br><strong id="statCon">14</strong></div>
+        <div class="stat">INT<br><strong id="statInt">10</strong></div>
+        <div class="stat">WIS<br><strong id="statWis">10</strong></div>
+        <div class="stat">CHA<br><strong id="statCha">8</strong></div>
+      </div>
+
+      <div style="margin-top:10px">
+        <div class="muted">Inventář</div>
+        <div id="inventory" class="inventory"></div>
+      </div>
+
+      <div style="margin-top:10px">
+        <div class="muted">Akce</div>
+        <div class="controls" style="margin-top:6px">
+          <button id="rest">🛌 Odpočinek</button>
+          <button id="town">🏘️ Do města</button>
+          <button id="rollStats">🎲 Hodit test</button>
+        </div>
+      </div>
+
+      <hr />
+      <div class="muted">Rychlý přehled</div>
+      <div class="log" id="log"></div>
+    </div>
+
+    <div class="right-panel">
+      <div class="card">
+        <h2>Mapa světa</h2>
+        <div class="muted">Klikni na pole nebo použij tlačítka pro pohyb. Mapu pohání canvas — jednotný zážitek.</div>
+        <canvas id="mapCanvas" width="640" height="512"></canvas>
+        <div style="margin-top:8px" class="controls">
+          <button id="up">Nahoru</button>
+          <button id="left">Vlevo</button>
+          <button id="right">Vpravo</button>
+          <button id="down">Dolu</button>
+          <button id="search">🔎 Hledat</button>
+          <button id="autoExplore">🤖 Automat</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Souboj / Nepřítel</h2>
+        <div id="encounterPanel" class="muted">Žádné nepřátelské setkání.</div>
+        <div style="margin-top:8px" class="actions">
+          <button id="attack">⚔️ Útok</button>
+          <button id="skill">✨ Schopnost</button>
+          <button id="flee">🏃 Utéct</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+  <div class="footer">Vylepšené DnD — základní RPG mechaniky: třídy, inventář, shop, levely, AI, canvas mapa. Pokud chceš víc, napiš co přesně přidat.</div>
+
+<script>
+// --- Robustní vylepšená verze DnD v jednom souboru ---
+const GAME = {
+  mapSize: 12,
+  tileSize: 48,
+  player: {
+    name:'Hrdina', clazz:'Bojovník', level:1, xp:0, xpCap:50,
+    str:16,dex:12,con:14,int:10,wis:10,cha:8,
+    hp:20,maxHp:20,ac:14, inventory:[], gold:50, skillPoints:0
+  },
+  enemies:[],
+  encounter:null,
+  auto:false
+}
+
+// --- Utils ---
+const rng = n=>Math.floor(Math.random()*n)
+const roll = (sides, times=1)=>{let sum=0;for(let i=0;i<times;i++)sum+=Math.floor(Math.random()*sides)+1;return sum}
+const mod = v=>Math.floor((v-10)/2)
+
+// --- Map and canvas ---
+const canvas = document.getElementById('mapCanvas');
+const ctx = canvas.getContext('2d');
+canvas.width = GAME.mapSize * GAME.tileSize;
+canvas.height = GAME.mapSize * GAME.tileSize;
+let tiles=[];
+function initMap(){ tiles=[]; for(let y=0;y<GAME.mapSize;y++){ tiles[y]=[]; for(let x=0;x<GAME.mapSize;x++){ tiles[y][x]={type: Math.random()<0.08? 'forest' : Math.random()<0.04? 'water' : 'grass', explored:false, enemy:null } } }
+ // place player center
+ GAME.player.x = Math.floor(GAME.mapSize/2); GAME.player.y = Math.floor(GAME.mapSize/2);
+ // spawn enemies
+ for(let i=0;i<18;i++){ let ex=rng(GAME.mapSize), ey=rng(GAME.mapSize); if(ex===GAME.player.x && ey===GAME.player.y) continue; const type = Math.random()<0.6? 'goblin':'wolf'; const hp = type==='goblin'? 8:12; tiles[ey][ex].enemy = {type, hp, maxHp:hp, ac: 12 + (type==='wolf'?1:0), atk: type==='wolf'?6:5 }
+ }
+ draw()
+}
+
+function draw(){ ctx.clearRect(0,0,canvas.width,canvas.height);
+ for(let y=0;y<GAME.mapSize;y++){
+  for(let x=0;x<GAME.mapSize;x++){
+    const t = tiles[y][x];
+    const px = x*GAME.tileSize, py = y*GAME.tileSize;
+    // tile background
+    if(t.type==='grass'){ ctx.fillStyle = '#0b3b2f'; ctx.fillRect(px,py,GAME.tileSize,GAME.tileSize); }
+    else if(t.type==='forest'){ ctx.fillStyle = '#063f24'; ctx.fillRect(px,py,GAME.tileSize,GAME.tileSize); ctx.fillStyle='rgba(0,0,0,0.12)'; ctx.fillRect(px+6,py+6, GAME.tileSize-12, GAME.tileSize-12); }
+    else { ctx.fillStyle='#03263a'; ctx.fillRect(px,py,GAME.tileSize,GAME.tileSize); }
+    // grid
+    ctx.strokeStyle='rgba(255,255,255,0.03)'; ctx.strokeRect(px+0.5,py+0.5,GAME.tileSize,GAME.tileSize);
+    // enemy
+    if(t.enemy){ ctx.fillStyle='#ff7b7b'; ctx.beginPath(); ctx.arc(px+GAME.tileSize/2, py+GAME.tileSize/2, 10,0,Math.PI*2); ctx.fill(); }
+    // player
+    if(GAME.player.x===x && GAME.player.y===y){ ctx.fillStyle='#62d6ff'; ctx.beginPath(); ctx.arc(px+GAME.tileSize/2, py+GAME.tileSize/2, 12,0,Math.PI*2); ctx.fill(); }
+    // fog
+    if(!t.explored){ ctx.fillStyle='rgba(0,0,0,0.45)'; ctx.fillRect(px,py,GAME.tileSize,GAME.tileSize); }
+  }
+ }
+ updateUI();
+}
+
+canvas.addEventListener('click', e=>{
+ const rect = canvas.getBoundingClientRect(); const x = Math.floor((e.clientX-rect.left)/GAME.tileSize); const y = Math.floor((e.clientY-rect.top)/GAME.tileSize);
+ moveTo(x,y)
+})
+
+function explore(x,y){ if(tiles[y][x]) tiles[y][x].explored = true }
+
+// --- Movement ---
+function moveTo(x,y){ if(x<0||y<0||x>=GAME.mapSize||y>=GAME.mapSize) return; const dx = Math.abs(x-GAME.player.x), dy=Math.abs(y-GAME.player.y); if(dx+dy>1){ // allow path of distance1 only
+   log('Můžeš se pohybovat jen o 1 políčko najednou.'); return }
+ GAME.player.x=x; GAME.player.y=y; explore(x,y); const cell = tiles[y][x]; if(cell.enemy){ startEncounter(cell.enemy, x,y); } else { // random events
+   if(Math.random()<0.12){ // loot or surprise
+     if(Math.random()<0.6){ const loot = Math.random()<0.5? 'Léčivý lektvar':'Stříbro'; GAME.player.inventory.push(loot); log('Našel jsi: '+loot); } else { // spawn roaming
+       cell.enemy = {type:'bandit', hp:10, maxHp:10, ac:13, atk:7}; startEncounter(cell.enemy,x,y); }
+   }
+ }
+ draw();
+}
+
+function step(dx,dy){ moveTo(GAME.player.x+dx, GAME.player.y+dy) }
+
+// --- Combat ---
+function startEncounter(enemy, ex,ey){ GAME.encounter = {enemy, ex, ey, enemyMax:enemy.maxHp}; document.getElementById('encounterPanel').innerText = `Nepřítel: ${enemy.type} — HP: ${enemy.hp}/${enemy.maxHp}`; log('Setkal jsi se s '+enemy.type); }
+function endEncounter(win){ if(win){ log('Porazil jsi nepřítele. Získáváš 20 XP a 10 zlaťáků.'); GAME.player.xp +=20; GAME.player.gold +=10; if(GAME.encounter && tiles[GAME.encounter.ey][GAME.encounter.ex]) tiles[GAME.encounter.ey][GAME.encounter.ex].enemy = null; checkLevel(); } GAME.encounter=null; document.getElementById('encounterPanel').innerText='Žádné nepřátelské setkání.'; draw(); }
+
+function playerAttack(){ if(!GAME.encounter) { log('Žádný nepřítel.'); return }
+ const enemy = GAME.encounter.enemy; const atkRoll = roll(20) + mod(GAME.player.str); log(`Hod útočného d20: ${atkRoll - mod(GAME.player.str)} + ${mod(GAME.player.str)} = ${atkRoll}`);
+ if(atkRoll >= enemy.ac){ const dmg = Math.max(1, roll(8) + mod(GAME.player.str)); enemy.hp -= dmg; log(`Zasáhl jsi za ${dmg} HP.`); }
+ else log('Úder minul.');
+ document.getElementById('encounterPanel').innerText = `Nepřítel: ${enemy.type} — HP: ${Math.max(0,enemy.hp)}/${enemy.maxHp}`;
+ if(enemy.hp<=0){ endEncounter(true); return }
+ window.setTimeout(enemyTurn, 350);
+}
+
+function enemyTurn(){ if(!GAME.encounter) return; const enemy = GAME.encounter.enemy; const atk = roll(20) + Math.floor((enemy.atk-5)/2); log(`${enemy.type} útočí — hod: ${atk}`); if(atk >= GAME.player.ac){ const dmg = roll(6); GAME.player.hp -= dmg; log(`${enemy.type} zasáhl za ${dmg} HP.`); if(GAME.player.hp<=0){ log('Byl jsi poražen! Obnovení na 1 HP, ztratíš polovinu zlata.'); GAME.player.hp=1; GAME.player.gold = Math.max(0, Math.floor(GAME.player.gold/2)); } } else log(`${enemy.type} mine.`); document.getElementById('hpText').innerText = GAME.player.hp; updateHpBar(); if(GAME.player.hp>0) document.getElementById('encounterPanel').innerText = `Nepřítel: ${enemy.type} — HP: ${Math.max(0,enemy.hp)}/${enemy.maxHp}`;
+}
+
+function flee(){ if(!GAME.encounter) return; const rollf = roll(20) + mod(GAME.player.dex); if(rollf >= 12){ log('Utekl jsi z boje.'); GAME.encounter=null; document.getElementById('encounterPanel').innerText='Žádné nepřátelské setkání.'; draw(); } else { log('Nepodařilo se utéct!'); enemyTurn(); } }
+
+// --- Leveling ---
+function checkLevel(){ while(GAME.player.xp >= GAME.player.xpCap){ GAME.player.xp -= GAME.player.xpCap; GAME.player.level++; GAME.player.skillPoints++; GAME.player.xpCap = Math.floor(GAME.player.xpCap*1.5); GAME.player.maxHp += 6 + mod(GAME.player.con); GAME.player.hp = GAME.player.maxHp; log('Postoupil jsi na úroveň '+GAME.player.level+'! Získal jsi 1 bod schopností.'); } updateUI(); }
+
+// --- UI & bindings ---
+function log(s){ const el=document.getElementById('log'); el.innerHTML = `<div>${new Date().toLocaleTimeString()} — ${s}</div>` + el.innerHTML }
+function updateHpBar(){ const pct = Math.max(0, GAME.player.hp)/GAME.player.maxHp*100; document.getElementById('hpfill').style.width = pct+'%'; document.getElementById('hpText').innerText = GAME.player.hp; document.getElementById('maxHpText').innerText = GAME.player.maxHp; }
+function updateUI(){ document.getElementById('charName').innerText = GAME.player.name; document.getElementById('charClass').innerText = GAME.player.clazz; document.getElementById('charLevel').innerText = GAME.player.level; document.getElementById('charXp').innerText = GAME.player.xp; document.getElementById('xpCap').innerText = GAME.player.xpCap; document.getElementById('statStr').innerText = GAME.player.str; document.getElementById('statDex').innerText = GAME.player.dex; document.getElementById('statCon').innerText = GAME.player.con; document.getElementById('statInt').innerText = GAME.player.int; document.getElementById('statWis').innerText = GAME.player.wis; document.getElementById('statCha').innerText = GAME.player.cha; document.getElementById('acText').innerText = GAME.player.ac; renderInventory(); updateHpBar(); if(GAME.encounter) document.getElementById('encounterPanel').innerText = `Nepřítel: ${GAME.encounter.enemy.type} — HP: ${GAME.encounter.enemy.hp}/${GAME.encounter.enemy.maxHp}`; }
+
+function renderInventory(){ const inv = document.getElementById('inventory'); inv.innerHTML=''; GAME.player.inventory.forEach((it, idx)=>{ const el = document.createElement('div'); el.className='item'; el.innerText = it; el.onclick = ()=>useItem(idx); inv.appendChild(el); }); const gold = document.createElement('div'); gold.className='item'; gold.innerText = `💰 ${GAME.player.gold} zl`; inv.appendChild(gold); }
+
+function useItem(i){ const item = GAME.player.inventory[i]; if(!item) return; if(item==='Léčivý lektvar'){ GAME.player.hp = Math.min(GAME.player.maxHp, GAME.player.hp + 12); log('Použil jsi Léčivý lektvar.'); GAME.player.inventory.splice(i,1); updateUI(); } else if(item==='Stříbro'){ GAME.player.gold += 5; GAME.player.inventory.splice(i,1); log('Vyměnil jsi Stříbro za 5 zlaťáků.'); updateUI(); } else { log('Tento předmět zatím nemá použití.') } }
+
+// --- Town/shop (simple modal-like) ---
+function openTown(){ log('Přijel jsi do města. Obchodník nabízí: Léčivý lektvar (30 zl), Meč(+1 atk) (120 zl).'); // quick simple shop
+ const buy = confirm('Chceš koupit Léčivý lektvar za 30 zl? OK = koupit, Storno = nic'); if(buy && GAME.player.gold>=30){ GAME.player.gold -=30; GAME.player.inventory.push('Léčivý lektvar'); log('Zakoupil jsi Léčivý lektvar.'); updateUI(); } }
+
+// --- Save/load ---
+function quickSave(){ localStorage.setItem('epic_dnd_save_v1', JSON.stringify(GAME)); log('Uloženo.'); }
+function quickLoad(){ const s = localStorage.getItem('epic_dnd_save_v1'); if(!s){ log('Žádné uložení.'); return } const parsed = JSON.parse(s); Object.assign(GAME.player, parsed.player); tiles = parsed.tiles || tiles; GAME.enemies = parsed.enemies || GAME.enemies; GAME.encounter = null; log('Načteno.'); draw(); }
+
+// --- Events ---
+document.getElementById('up').addEventListener('click', ()=>step(0,-1));
+document.getElementById('down').addEventListener('click', ()=>step(0,1));
+document.getElementById('left').addEventListener('click', ()=>step(-1,0));
+document.getElementById('right').addEventListener('click', ()=>step(1,0));
+document.getElementById('search').addEventListener('click', ()=>{ if(Math.random()<0.5){ GAME.player.inventory.push(Math.random()<0.6? 'Léčivý lektvar':'Stříbro'); log('Našel jsi poklad při hledání.'); } else log('Nic zvláštního.'); updateUI(); });
+document.getElementById('attack').addEventListener('click', ()=>playerAttack());
+document.getElementById('flee').addEventListener('click', ()=>flee());
+document.getElementById('rest').addEventListener('click', ()=>{ GAME.player.hp = Math.min(GAME.player.maxHp, GAME.player.hp + Math.floor(GAME.player.maxHp*0.5)); log('Krátký odpočinek — HP obnoveny.'); updateUI(); });
+document.getElementById('town').addEventListener('click', ()=>openTown());
+document.getElementById('quickSave').addEventListener('click', ()=>quickSave());
+document.getElementById('quickLoad').addEventListener('click', ()=>quickLoad());
+
+document.getElementById('autoExplore').addEventListener('click', ()=>{ GAME.auto = !GAME.auto; if(GAME.auto) autoExplore(); });
+
+document.getElementById('rollStats').addEventListener('click', ()=>{ const r = roll(20); log('Hodil jsi d20: '+r); });
+
+function autoExplore(){ if(!GAME.auto) return; const dirs = [[1,0],[-1,0],[0,1],[0,-1]]; const d = dirs[rng(4)]; step(d[0],d[1]); setTimeout(()=>{ if(GAME.auto) autoExplore()}, 500); }
+
+// --- Initialization ---
+initMap(); updateUI(); log('Epické DnD připraveno — prozkoumávej, bojuj, nakupuj!');
+
+</script>
+</body>
+</html>
